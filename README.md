@@ -91,17 +91,17 @@ nano clients.json      # modelo: clients.example.json
 {
   "clients": [
     {
-      "name": "Cliente A",
-      "slug": "cliente_a",
+      "name": "Client",
+      "slug": "client",
       "enabled": true,
       "dashboards": [
         {"title": "Relatório Cliente A",
-         "url": "https://zabbix.exemplo.com.br/zabbix/zabbix.php?action=dashboard.view&dashboardid=4321"}
+         "url": "https://zabbix.exemplo.com.br/zabbix/zabbix.php?action=dashboard.view&dashboardid=001"}
       ],
       "chart_hosts": [
-        {"title": "Servidor Cliente A", "id": 123456}
+        {"title": "Servidor Client", "id": 123456}
       ],
-      "mail_to": ["contato@clientea.exemplo.com.br"],
+      "mail_to": ["client@example.com.br"],
       "mail_cc": []
     }
   ]
@@ -127,10 +127,10 @@ O cliente precisa ter ao menos um item em `dashboards` ou `chart_hosts`. O perí
 3. Acrescente um bloco em `clients.json` (copie um existente):
    ```json
    {
-     "name": "Cliente B",
-     "dashboards": [{"title": "Relatório Cliente B", "id": 123}],
-     "chart_hosts": [{"title": "Servidor Cliente B", "id": 456}],
-     "mail_to": ["contato@clienteb.exemplo.com.br"]
+     "name": "Clinet2",
+     "dashboards": [{"title": "Relatório Client2", "id": 123}],
+     "chart_hosts": [{"title": "Servidor Client2", "id": 456}],
+     "mail_to": ["clien@example.com.br"]
    }
    ```
 4. Teste só esse cliente, enviando para você (veja abaixo).
