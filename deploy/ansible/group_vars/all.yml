@@ -1,0 +1,58 @@
+---
+app_name: zabbix-report
+app_repo: "https://github.com/RaimundoRJS/zabbix_report_automation.git"
+app_branch: "main"
+app_dir: "/opt/zabbix_report_automation"
+app_image: "zabbix-report-automation:latest"
+
+# UID/GID do 'appuser' criado no Dockerfile
+app_container_uid: "1000"
+app_container_gid: "1000"
+
+# Agendamento systemd (toda segunda-feira às 09:00, no fuso report_timezone)
+report_schedule: "Mon *-*-* 09:00:00"
+report_timezone: "America/Sao_Paulo"
+
+# ---- Zabbix (senhas: sobrescrever via Ansible Vault ou --extra-vars) ----
+zabbix_base_url: "https://zabbix.exemplo.local/zabbix"
+zabbix_user: "usuario_relatorio"
+zabbix_password: "SUBSTITUIR_VIA_ANSIBLE_VAULT"
+zabbix_verify_tls: true
+zabbix_time_from: "now-7d"
+zabbix_time_to: "now"
+zabbix_extra_wait_seconds: 8
+zabbix_charts_per_page: 3
+
+# ---- Relatório ----
+report_title: "Relatório Semanal de Monitoramento - {cliente}"
+report_retention_days: 90
+
+# ---- SMTP ----
+smtp_host: "smtp.exemplo.local"
+smtp_port: 587
+smtp_security: "starttls"
+smtp_verify_tls: true
+smtp_user: "relatorios@exemplo.local"
+smtp_password: "SUBSTITUIR_VIA_ANSIBLE_VAULT"
+mail_from: "relatorios@exemplo.local"
+mail_subject: "Relatório semanal Zabbix - {cliente}"
+
+# ---- Clientes (renderizado em clients.json; mesmo formato de clients.example.json) ----
+report_clients:
+  - name: "Cliente A"
+    slug: "cliente_a"
+    enabled: true
+    dashboards:
+      - title: "Dashboard do Cliente A"
+        id: 12
+    chart_hosts:
+      - title: "Servidor do Cliente A"
+        id: 10084
+    mail_to:
+      - "contato@clientea.exemplo.local"
+    mail_cc: []
+
+# ---- Monitoramento de saúde (deixe zabbix_trapper_server vazio "" para desabilitar) ----
+zabbix_trapper_server: "192.0.2.50"
+zabbix_trapper_port: 10051
+zabbix_monitored_host: "{{ inventory_hostname }}"

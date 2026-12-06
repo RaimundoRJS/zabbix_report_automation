@@ -8,7 +8,7 @@
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CRON_SCHEDULE="50 23 * * 0"   # todo domingo às 23:50
+CRON_SCHEDULE="0 9 * * 1"     # toda segunda às 09:00
 INSTALL_CRON=1
 INSTALL_DEPS=1
 for arg in "$@"; do
@@ -93,7 +93,7 @@ chmod 600 .env clients.json
 chmod +x install.sh zabbix_report_agent.py
 
 if [[ $INSTALL_CRON -eq 1 ]]; then
-  info "Configurando crontab (todo domingo às 23:50)"
+  info "Configurando crontab (toda segunda às 09:00)"
   command -v crontab >/dev/null || { echo "crontab não encontrado (instale o cron)" >&2; exit 1; }
   CRON_LINE="$CRON_SCHEDULE cd $APP_DIR && $APP_DIR/venv/bin/python $APP_DIR/zabbix_report_agent.py >> $APP_DIR/logs/cron.log 2>&1"
   # remove entrada anterior deste projeto e adiciona a atual (sem duplicar)

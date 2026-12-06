@@ -1,0 +1,4 @@
+# Copie para inventory.ini (ignorado pelo Git) e ajuste.
+# IPs de documentação (RFC 5737) no exemplo versionado.
+[monitoring_nodes]
+srv-zabbix-automation ansible_host=192.0.2.10 ansible_user=ubuntu

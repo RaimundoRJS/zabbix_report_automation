@@ -1,0 +1,21 @@
+services:
+  zabbix-report:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zabbix-report-automation:latest
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Sao_Paulo
+    volumes:
+      - ./clients.json:/app/clients.json:ro
+      - ./output:/app/output
+      - ./logs:/app/logs
+    # Chromium headless precisa de /dev/shm maior que o padrão de 64 MB
+    shm_size: "1gb"
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    # Job agendado externamente (systemd timer ou cron do host): não reiniciar
+    restart: "no"

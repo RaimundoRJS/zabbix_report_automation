@@ -6,3 +6,9 @@ output/
 output_root_old/
 logs/
 *.pdf
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+deploy/ansible/inventory.ini

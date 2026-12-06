@@ -1,0 +1,9 @@
+---
+profile: moderate
+
+exclude_paths:
+  - .git/
+  - inventory.ini
+
+skip_list:
+  - no-handler  # Build condicional via register (git_deploy.changed)
