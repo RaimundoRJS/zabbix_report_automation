@@ -11,6 +11,7 @@ Uso:
 Opcional: com ZABBIX_TRAPPER_SERVER/ZABBIX_MONITORED_HOST definidos, cada execução envia
 um heartbeat (status, duração e último erro) ao Zabbix via protocolo Trapper.
 """
+
 import json
 import logging
 import os
