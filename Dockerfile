@@ -11,9 +11,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Fuso horário correto nos timestamps do relatório e do log
+# tzdata: fuso correto nos timestamps; libatomic1: exigida pelo Node embutido no Playwright
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tzdata \
+    && apt-get install -y --no-install-recommends tzdata libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Dependências primeiro (melhor aproveitamento do cache de camadas).
