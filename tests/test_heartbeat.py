@@ -1,7 +1,6 @@
 import io
 import json
 import logging
-import socket
 import struct
 from unittest.mock import MagicMock, patch
 
@@ -116,7 +115,7 @@ class TestZabbixTrapperClient:
 
     @patch("heartbeat.socket.create_connection")
     def test_send_metrics_raises_on_connection_timeout(self, mock_create_conn):
-        mock_create_conn.side_effect = socket.timeout("timed out")
+        mock_create_conn.side_effect = TimeoutError("timed out")
 
         client = ZabbixTrapperClient("192.0.2.50", "srv-zabbix-automation", timeout=3)
 
