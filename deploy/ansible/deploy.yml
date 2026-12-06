@@ -1,0 +1,143 @@
+---
+- name: Deploy automatizado do zabbix_report_automation com Docker e Systemd
+  hosts: monitoring_nodes
+  become: true
+
+  vars:
+    docker_arch: "{{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}"
+    docker_distro: "{{ ansible_distribution | lower }}"
+
+  tasks:
+    - name: Instalar pré-requisitos do sistema
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - git
+          - gnupg
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Criar diretório de chaves APT
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Baixar chave GPG oficial do Docker
+      ansible.builtin.get_url:
+        url: "https://download.docker.com/linux/{{ docker_distro }}/gpg"
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Configurar repositório oficial do Docker
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.list
+        mode: "0644"
+        content: >
+          deb [arch={{ docker_arch }} signed-by=/etc/apt/keyrings/docker.asc]
+          https://download.docker.com/linux/{{ docker_distro }}
+          {{ ansible_distribution_release }} stable
+      register: docker_repo
+
+    - name: Instalar Docker Engine e plugin Compose v2
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+        update_cache: "{{ docker_repo.changed }}"
+
+    - name: Garantir serviço Docker ativo e habilitado no boot
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Clonar ou atualizar repositório da aplicação
+      ansible.builtin.git:
+        repo: "{{ app_repo }}"
+        dest: "{{ app_dir }}"
+        version: "{{ app_branch }}"
+        force: false
+      register: git_deploy
+
+    - name: Garantir diretórios de saída e logs com UID alinhado ao container
+      ansible.builtin.file:
+        path: "{{ app_dir }}/{{ item }}"
+        state: directory
+        owner: "{{ app_container_uid }}"
+        group: "{{ app_container_gid }}"
+        mode: "0755"
+      loop:
+        - output
+        - logs
+
+    - name: Renderizar arquivo .env com permissão restrita
+      ansible.builtin.template:
+        src: templates/env.j2
+        dest: "{{ app_dir }}/.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Renderizar clients.json legível apenas pelo usuário do container
+      ansible.builtin.template:
+        src: templates/clients.json.j2
+        dest: "{{ app_dir }}/clients.json"
+        owner: "{{ app_container_uid }}"
+        group: "{{ app_container_gid }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Verificar se a imagem Docker já existe no host
+      ansible.builtin.command:
+        cmd: "docker images -q {{ app_image }}"
+      register: docker_image_check
+      changed_when: false
+
+    - name: Construir imagem Docker quando houver atualização ou primeira instalação
+      ansible.builtin.command:
+        cmd: docker compose build
+        chdir: "{{ app_dir }}"
+      when: git_deploy.changed or docker_image_check.stdout == ""
+      changed_when: true
+
+    - name: Instalar unidade systemd (.service)
+      ansible.builtin.template:
+        src: templates/zabbix-report.service.j2
+        dest: "/etc/systemd/system/{{ app_name }}.service"
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Instalar agendamento systemd (.timer)
+      ansible.builtin.template:
+        src: templates/zabbix-report.timer.j2
+        dest: "/etc/systemd/system/{{ app_name }}.timer"
+        mode: "0644"
+      notify:
+        - Reload systemd
+        - Restart zabbix-report timer
+
+    - name: Aplicar recarregamento do systemd antes de habilitar o timer
+      ansible.builtin.meta: flush_handlers
+
+    - name: Habilitar e iniciar timer semanal
+      ansible.builtin.systemd:
+        name: "{{ app_name }}.timer"
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Restart zabbix-report timer
+      ansible.builtin.systemd:
+        name: "{{ app_name }}.timer"
+        state: restarted

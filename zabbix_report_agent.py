@@ -6,7 +6,10 @@
 
 Uso:
     python zabbix_report_agent.py              # todos os clientes
-    python zabbix_report_agent.py atlasnet     # só os clientes indicados (slug)
+    python zabbix_report_agent.py cliente_a    # só os clientes indicados (slug)
+
+Opcional: com ZABBIX_TRAPPER_SERVER/ZABBIX_MONITORED_HOST definidos, cada execução envia
+um heartbeat (status, duração e último erro) ao Zabbix via protocolo Trapper.
 """
 import json
 import logging
@@ -16,6 +19,7 @@ import smtplib
 import ssl
 import sys
 import tempfile
+import time
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -31,6 +35,8 @@ from fpdf import FPDF
 from PIL import Image
 from playwright.sync_api import TimeoutError as PWTimeout
 from playwright.sync_api import sync_playwright
+
+from heartbeat import ZabbixTrapperClient
 
 BASE_DIR = Path(__file__).resolve().parent
 log = logging.getLogger("zabbix_report")
@@ -170,7 +176,9 @@ def _parse_target(item, kind: str, client: str) -> Target:
 
 def load_clients(path: Path) -> list[Client]:
     if not path.exists():
-        raise RuntimeError(f"Arquivo de clientes não encontrado: {path} (veja clients.example.json)")
+        raise RuntimeError(
+            f"Arquivo de clientes não encontrado: {path} (veja clients.example.json)"
+        )
     data = json.loads(path.read_text(encoding="utf-8"))
     raw = data["clients"] if isinstance(data, dict) else data
     clients: list[Client] = []
@@ -367,7 +375,10 @@ def build_pdf(
                 suffix = f" ({i}/{len(parts)})" if len(parts) > 1 else ""
                 new_page(f"{name}{suffix}")
                 pdf.image(
-                    str(piece), x=margin, y=margin + header_h - 2, w=usable_w,
+                    str(piece),
+                    x=margin,
+                    y=margin + header_h - 2,
+                    w=usable_w,
                     h=(bottom - top) * usable_w / w,
                 )
                 footer()
@@ -437,7 +448,10 @@ def send_email(cfg: Config, client: Client, pdf_path: Path) -> list[str]:
         server.send_message(msg, from_addr=cfg.mail_from, to_addrs=recipients)
     log.info(
         "ENVIO OK | cliente=%s | assunto=%r | anexo=%s | destinatários=%s",
-        client.name, subject, pdf_path.name, ", ".join(recipients),
+        client.name,
+        subject,
+        pdf_path.name,
+        ", ".join(recipients),
     )
     return recipients
 
@@ -492,8 +506,8 @@ def process_client(context, cfg: Config, client: Client, run_dir: Path) -> None:
     send_email(cfg, client, pdf_path)
 
 
-def main(argv: list[str]) -> int:
-    setup_logging()
+def run(argv: list[str]) -> tuple[int, str]:
+    """Executa o relatório para os clientes. Retorna (código de saída, detalhe do resultado)."""
     log.info("=== Início da execução do relatório ===")
     try:
         cfg = load_config()
@@ -502,13 +516,16 @@ def main(argv: list[str]) -> int:
             wanted = {_slugify(a) for a in argv}
             unknown = wanted - {c.slug for c in clients}
             if unknown:
-                raise RuntimeError(f"Cliente(s) não encontrado(s) em clients.json: {', '.join(sorted(unknown))}")
+                missing = ", ".join(sorted(unknown))
+                raise RuntimeError(f"Cliente(s) não encontrado(s) em clients.json: {missing}")
             clients = [c for c in clients if c.slug in wanted]
         if cfg.mail_override:
-            log.warning("MAIL_TO_OVERRIDE ativo: todos os e-mails vão para %s", ", ".join(cfg.mail_override))
-    except Exception:
+            log.warning(
+                "MAIL_TO_OVERRIDE ativo: todos os e-mails vão para %s", ", ".join(cfg.mail_override)
+            )
+    except Exception as exc:
         log.exception("FALHA ao carregar a configuração - nada foi executado")
-        return 1
+        return 1, f"Configuração: {type(exc).__name__}: {exc}"
 
     run_dir = cfg.output_dir / datetime.now().strftime("%Y-%m-%d")
     ok: list[str] = []
@@ -546,9 +563,62 @@ def main(argv: list[str]) -> int:
     except Exception:
         log.exception("Falha na limpeza de PDFs antigos (ignorada)")
 
-    log.info("=== Resumo: %d OK (%s) | %d falha(s) (%s) ===",
-             len(ok), ", ".join(ok) or "-", len(failed), ", ".join(failed) or "-")
-    return 1 if failed else 0
+    log.info(
+        "=== Resumo: %d OK (%s) | %d falha(s) (%s) ===",
+        len(ok),
+        ", ".join(ok) or "-",
+        len(failed),
+        ", ".join(failed) or "-",
+    )
+    if failed:
+        return 1, f"{len(failed)} cliente(s) com falha: {', '.join(failed)}"
+    return 0, "OK"
+
+
+# --------------------------------------------------------------------------- #
+# Heartbeat (Zabbix Trapper) - opcional
+# --------------------------------------------------------------------------- #
+def build_trapper_client() -> ZabbixTrapperClient | None:
+    server = os.getenv("ZABBIX_TRAPPER_SERVER", "").strip()
+    monitored_host = os.getenv("ZABBIX_MONITORED_HOST", "").strip()
+    if not server or not monitored_host:
+        log.info("Heartbeat desabilitado (ZABBIX_TRAPPER_SERVER/ZABBIX_MONITORED_HOST vazios)")
+        return None
+    return ZabbixTrapperClient(
+        server=server,
+        monitored_host=monitored_host,
+        port=int(os.getenv("ZABBIX_TRAPPER_PORT", "10051")),
+    )
+
+
+def report_heartbeat(success: bool, duration: float, detail: str) -> None:
+    """Envia status/duração/último erro ao Zabbix. Nunca derruba a execução principal."""
+    try:
+        trapper = build_trapper_client()
+        if trapper:
+            trapper.send_metrics(
+                {
+                    "report.automation.status": 1 if success else 0,
+                    "report.automation.duration": round(duration, 2),
+                    "report.automation.last_error": detail[:250],
+                }
+            )
+    except Exception:
+        log.exception("Falha ao enviar heartbeat para o Zabbix Trapper (ignorada)")
+
+
+def main(argv: list[str]) -> int:
+    setup_logging()
+    start = time.monotonic()
+    code, detail = 1, "Erro inesperado"
+    try:
+        code, detail = run(argv)
+    except Exception as exc:
+        log.exception("FALHA inesperada na execução")
+        detail = f"{type(exc).__name__}: {exc}"
+    finally:
+        report_heartbeat(code == 0, time.monotonic() - start, detail)
+    return code
 
 
 if __name__ == "__main__":

@@ -1,0 +1,27 @@
+# Segredos e configuração real (entram por env_file/volume, nunca na imagem)
+.env
+clients.json
+
+# Ambiente local, caches e artefatos
+.git
+.github
+.gitignore
+.venv
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.coverage
+logs/
+output/
+output_root_old/
+*.log
+*.pdf
+
+# Não necessários dentro da imagem
+tests/
+deploy/
+docker-compose.yml
+README.md

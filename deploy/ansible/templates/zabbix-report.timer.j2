@@ -1,0 +1,12 @@
+# Gerenciado pelo Ansible - não editar manualmente
+[Unit]
+Description=Agendamento semanal do Zabbix Report Automation
+
+[Timer]
+OnCalendar={{ report_schedule }} {{ report_timezone }}
+Persistent=true
+RandomizedDelaySec=60
+Unit={{ app_name }}.service
+
+[Install]
+WantedBy=timers.target
